@@ -17,7 +17,7 @@ if [ ! -f "$SDK/SDKSettings.plist" ]; then
   curl -fL --retry 3 "https://github.com/xybp888/iOS-SDKs/releases/download/iOS27.2-SDKs/iPhoneOS27.2.sdk.zip" -o /tmp/sdk.zip
   rm -rf /tmp/sdkroot
   unzip -q /tmp/sdk.zip -d /tmp/sdkroot
-  SDK=$(find /tmp/sdkroot -maxdepth 4 -type d -name "iPhoneOS27.2.sdk" | head -1)
+  SDK=$(find /tmp/sdkroot -maxdepth 4 -type d -name "iPhoneOS27.2.sdk" -not -path '*__MACOSX*' | head -1)
 fi
 echo "SDK=$SDK"
 # LLVM 21 lld 不认识 Xcode 27 新增的 arm64e.x1-ios target，从 TBD 声明中移除
