@@ -152,7 +152,7 @@ static void 小秋确保内核就绪(void) {
     });
 }
 
-pid_t 获取进程ID(NSString* 进程字符) {
+static pid_t 获取进程ID(NSString* 进程字符) {
     小秋确保内核就绪();
     if (任务端口 == MACH_PORT_NULL) return -1;
     // 端口已指向 ShadowTrackerExt，返回其 pid 供后续逻辑使用
@@ -181,7 +181,7 @@ pid_t 获取进程ID(NSString* 进程字符) {
     return -1;
 }
 
-long 获取模块地址(pid_t 进程ID, NSString* 模块字符) {
+static long 获取模块地址(pid_t 进程ID, NSString* 模块字符) {
     小秋确保内核就绪();
     if (任务端口 == MACH_PORT_NULL) return -1;
 
@@ -219,12 +219,12 @@ long 获取模块地址(pid_t 进程ID, NSString* 模块字符) {
     return result;
 }
 
-bool 无效地址判断(long 内存地址) {
+static bool 无效地址判断(long 内存地址) {
     if (内存地址 < 0x100000000 || 内存地址 > 0x300000000) return true;
     return false;
 }
 
-bool Vm_Read_OverWrite(long 内存地址, void* 内存值, int 读取长度) {
+static bool Vm_Read_OverWrite(long 内存地址, void* 内存值, int 读取长度) {
     小秋确保内核就绪();
     if (任务端口 == MACH_PORT_NULL) return false;
     vm_size_t 内存长度 = 0;
@@ -232,7 +232,7 @@ bool Vm_Read_OverWrite(long 内存地址, void* 内存值, int 读取长度) {
     return (返回结果 == KERN_SUCCESS && (int)内存长度 == 读取长度);
 }
 
-bool Vm_Write(long 内存地址, void* 内存值, int 写入长度) {
+static bool Vm_Write(long 内存地址, void* 内存值, int 写入长度) {
     小秋确保内核就绪();
     if (任务端口 == MACH_PORT_NULL) return false;
     kern_return_t 返回结果 = mach_vm_write(任务端口, (mach_vm_address_t)内存地址, (vm_offset_t)内存值, (mach_msg_type_number_t)写入长度);

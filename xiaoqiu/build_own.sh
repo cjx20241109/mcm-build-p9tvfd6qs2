@@ -72,10 +72,6 @@ done
 echo "=== link XiaoQiu ==="
 clang -target arm64-apple-ios17.0 -isysroot "$SDK" \
   -fuse-ld=lld -stdlib=libc++ -Wl,-undefined,dynamic_lookup \
-  -L "$SDK/usr/lib" -F "$SDK/System/Library/Frameworks" \
-  -framework Foundation -framework UIKit -framework Metal -framework MetalKit \
-  -framework QuartzCore -framework IOKit -framework CoreGraphics -framework Security \
-  -lcompression -lz \
   "${OBJS[@]}" -o "$OUT/XiaoQiu"
 file "$OUT/XiaoQiu"
 ls -lh "$OUT/XiaoQiu"
