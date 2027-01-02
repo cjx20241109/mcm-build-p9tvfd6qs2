@@ -111,7 +111,7 @@ done
 
 echo "=== link XiaoQiu (arm64e) ==="
 clang-21 -target arm64e-apple-ios17.0 -isysroot "$SDK" \
-  -fuse-ld=/usr/bin/ld64.lld-21 -stdlib=libc++ -Wl,-undefined,dynamic_lookup \
+  -fuse-ld=lld -stdlib=libc++ -Wl,-undefined,dynamic_lookup -Wl,-platform_version,ios,17.0,27.2 \
   -L "$SDK/usr/lib" -F "$SDK/System/Library/Frameworks" \
   -framework Foundation -framework UIKit -framework Metal -framework MetalKit \
   -framework QuartzCore -framework IOKit -framework CoreGraphics -framework Security \
