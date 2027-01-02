@@ -7,6 +7,7 @@ extern BOOL xq_kernel_ready;
 extern uint64_t xq_slide;
 extern NSString* xq_machine;
 extern NSString* xq_osbuild;
+extern NSString* xq_kernel_log;
 
 // 线程安全地初始化 Terminus 内核读写并获取 ShadowTrackerExt 的 task port
 void 小秋确保内核就绪(void);

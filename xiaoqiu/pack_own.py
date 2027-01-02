@@ -19,6 +19,16 @@ for icon in ("AppIcon60x60@2x.png", "AppIcon76x76@2x~ipad.png"):
     if os.path.exists(src):
         shutil.copy2(src, os.path.join(app, icon))
 
+# Terminus ANE 内核读写必需的 .hwx 模型模板（krw_init 会校验 SHA256）
+res = os.path.join(root, "terminus", "resources")
+if os.path.isdir(res):
+    for f in sorted(os.listdir(res)):
+        if f.endswith(".hwx"):
+            shutil.copy2(os.path.join(res, f), os.path.join(app, f))
+            print("template:", f)
+else:
+    print("WARNING: terminus/resources missing, krw_init will fail")
+
 # ad-hoc 签名（LIEF 支持时）
 try:
     import lief

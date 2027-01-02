@@ -120,7 +120,18 @@
         });
         if (!ok) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                self.statusLabel.text = @"内核 profile 未加载，请确认系统为 iOS 27.0–27.2.1";
+                NSArray* lines = [xq_kernel_log componentsSeparatedByString:@"\n"];
+                NSMutableArray* tail = [NSMutableArray array];
+                for (NSString* line in lines) {
+                    if (line.length) [tail addObject:line];
+                }
+                if (tail.count > 3) [tail removeObjectsInRange:NSMakeRange(0, tail.count - 3)];
+                NSString* detail = [tail componentsJoinedByString:@" | "];
+                self.statusLabel.text = detail.length
+                    ? [NSString stringWithFormat:@"内核初始化失败：%@", detail]
+                    : @"内核 profile 未加载，请确认系统为 iOS 27.0–27.2.1";
+                self.statusLabel.numberOfLines = 4;
+                self.statusLabel.font = [UIFont systemFontOfSize:11];
             });
             return;
         }

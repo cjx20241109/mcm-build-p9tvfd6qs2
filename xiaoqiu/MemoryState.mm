@@ -12,7 +12,10 @@ BOOL xq_kernel_ready = NO;
 uint64_t xq_slide = 0;
 NSString* xq_machine = @"";
 NSString* xq_osbuild = @"";
+NSString* xq_kernel_log = @"";
 
+static NSMutableString* xq_logbuf = nil;
+static NSLock* xq_log_lock = nil;
 static NSDictionary* xq_lara = nil;
 static NSDictionary* xq_extra = nil;
 static dispatch_once_t xq_init_once;
@@ -69,29 +72,81 @@ static uint64_t xq_off(NSDictionary* d, NSString* key) {
     return 0;
 }
 
+static void xq_append_log(NSString* line) {
+    if (!line) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ xq_log_lock = [NSLock new]; });
+    [xq_log_lock lock];
+    if (!xq_logbuf) xq_logbuf = [NSMutableString string];
+    [xq_logbuf appendFormat:@"%@\n", line];
+    if (xq_logbuf.length > 4000) [xq_logbuf deleteCharactersInRange:NSMakeRange(0, xq_logbuf.length - 4000)];
+    xq_kernel_log = [xq_logbuf copy];
+    [xq_log_lock unlock];
+    NSLog(@"[小秋] %@", line);
+}
+
+static NSData* xq_fetch_profile(NSString* urlString) {
+    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlString]
+                                                       cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                   timeoutInterval:25.0];
+    [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 27_0_1 like Mac OS X) AppleWebKit/605.1.15" forHTTPHeaderField:@"User-Agent"];
+    [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    __block NSData* out = nil;
+    NSURLSession* ses = [NSURLSession sharedSession];
+    [[ses dataTaskWithRequest:req completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
+        NSInteger code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse*)resp).statusCode : 0;
+        if (err || code / 100 != 2 || !data) {
+            xq_append_log([NSString stringWithFormat:@"profile HTTP %ld err=%@", (long)code, err.localizedDescription ?: @"none"]);
+        } else {
+            out = data;
+        }
+        dispatch_semaphore_signal(sem);
+    }] resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)));
+    return out;
+}
+
 static BOOL 小秋内核初始化(void) {
     if (xq_kernel_ready) return YES;
-    if (krw_init(nil) != KRWStatusOK) return NO;
-    xq_slide = krw_info().kernelSlide;
+    xq_logbuf = [NSMutableString string];
+    xq_kernel_log = @"";
 
     struct utsname u;
     uname(&u);
     xq_machine = [NSString stringWithUTF8String:u.machine];
     char build[128] = {0};
     size_t buildLen = sizeof(build) - 1;
-    if (sysctlbyname("kern.osversion", build, &buildLen, NULL, 0) != 0) return NO;
+    if (sysctlbyname("kern.osversion", build, &buildLen, NULL, 0) != 0) {
+        xq_append_log(@"sysctl kern.osversion failed");
+        return NO;
+    }
     xq_osbuild = [NSString stringWithUTF8String:build];
+    xq_append_log([NSString stringWithFormat:@"device=%@/%@", xq_machine, xq_osbuild]);
 
     NSString* url = [NSString stringWithFormat:@"https://lara-f2-profiles.pages.dev/v1/profile/%@/%@.json", xq_machine, xq_osbuild];
-    NSData* data = [NSData dataWithContentsOfURL:[NSURL URLWithString:url] options:NSDataReadingMappedIfSafe error:nil];
+    NSData* data = xq_fetch_profile(url);
     if (!data) return NO;
     NSDictionary* root = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
     NSDictionary* prof = root[@"profile"];
-    if (!prof) return NO;
+    if (!prof) { xq_append_log(@"profile missing root.profile"); return NO; }
     xq_lara = prof[@"lara_offsets"];
     xq_extra = prof[@"extra_db_offsets"];
-    xq_kernel_ready = (xq_lara != nil && xq_extra != nil);
-    return xq_kernel_ready;
+    if (!xq_lara || !xq_extra) { xq_append_log(@"profile missing lara/extra offsets"); return NO; }
+    xq_append_log([NSString stringWithFormat:@"profile loaded lara=%lu extra=%lu",
+                   (unsigned long)xq_lara.count, (unsigned long)xq_extra.count]);
+
+    // 先加载 profile 再起 krw，失败时状态栏能看到完整原因
+    int status = krw_init(^(NSString* line) { xq_append_log(line); });
+    if (status != KRWStatusOK) {
+        xq_append_log([NSString stringWithFormat:@"krw_init failed status=%d err=%@", status, krw_last_error()]);
+        return NO;
+    }
+    xq_slide = krw_info().kernelSlide;
+    xq_append_log([NSString stringWithFormat:@"kernel=0x%llx slide=0x%llx",
+                   (unsigned long long)krw_info().kernelBase, (unsigned long long)xq_slide]);
+    xq_kernel_ready = YES;
+    return YES;
 }
 
 static mach_port_t xq_task_port_for_proc(const char* procPrefix) {
