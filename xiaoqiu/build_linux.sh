@@ -58,8 +58,10 @@ i=0
 for s in "${SRCS[@]}"; do
   o="$OUT/obj/$(printf '%02d' $i)_$(basename "$s").o"
   echo "  cc $(basename "$s")"
+  CXXFLAGS=""
+  case "$s" in *.mm|*.cpp) CXXFLAGS="-std=c++17 -stdlib=libc++";; esac
   clang -target arm64e-apple-ios17.0 -isysroot "$SDK" \
-    -fobjc-arc -fobjc-runtime=ios-17.0 -O2 -std=c++17 -stdlib=libc++ \
+    -fobjc-arc -fobjc-runtime=ios-17.0 -O2 $CXXFLAGS \
     -DNO_TROLL=1 \
     -I "$XQ" -I "$XQ/src" -I "$XQ/src/ImGui" \
     -I "$TERM/sources/krw" -I "$TERM/sources/kaslr" \
