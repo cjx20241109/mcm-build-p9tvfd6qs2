@@ -24,7 +24,7 @@
         int rc = kernel_session_start();
         NSLog(@"[小秋] kernel_session_start rc=%d ready=%d", rc, kernel_session_ready());
         if (rc != 0 || !kernel_session_ready()) return;
-        [[CMIKeepAlive sharedInstance] start];
+        [CMIKeepAlive setEnabled:YES];
         NSError *err = nil;
         SBOOverlayController *ov = [SBOOverlayController sharedController];
         [ov startSessionWithError:&err];
