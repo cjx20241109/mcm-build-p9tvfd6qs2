@@ -48,10 +48,11 @@ static bool 是否显示物资缓冲 = false;
     self._MTKView.clearColor = MTLClearColorMake(0, 0, 0, 0);
     self._MTKView.delegate = self;
     
-    HideImGui* _HideImGui = [[HideImGui alloc] initWithFrame:CGRectMake(0.0f, 0.0f, 0.0f, 0.0f)];
-    [_HideImGui setUserInteractionEnabled:NO];
-    [_HideImGui addSubview:self._MTKView];
-    [self.view addSubview:_HideImGui];
+    // 小秋：去掉 secureTextEntry 黑底遮罩，改为透明直挂，避免全屏黑屏
+    self._MTKView.frame = self.view.bounds;
+    self._MTKView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self._MTKView.userInteractionEnabled = NO;
+    [self.view addSubview:self._MTKView];
     
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();

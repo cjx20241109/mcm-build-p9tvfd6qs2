@@ -1,24 +1,9 @@
 // 小秋 · iOS 27 内核悬浮窗入口
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "XiaoQiuLauncher.h"
 #import "HUDRootViewController.h"
 #import "Memory.h"
-
-static void 小秋启动内核与HUD(UIWindow *window) {
-    HUDRootViewController *hud = [[HUDRootViewController alloc] init];
-    hud.view.backgroundColor = UIColor.clearColor;
-    window.rootViewController = hud;
-    window.backgroundColor = UIColor.clearColor;
-    [window makeKeyAndVisible];
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            小秋确保内核就绪();
-            NSLog(@"[小秋] kernel=%d task_port=0x%x slide=0x%llx",
-                  xq_kernel_ready, (unsigned)任务端口, (unsigned long long)xq_slide);
-        });
-    });
-}
 
 @interface XiaoQiuSceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
@@ -31,7 +16,14 @@ static void 小秋启动内核与HUD(UIWindow *window) {
     UIWindowScene *ws = (UIWindowScene *)scene;
     self.window = [[UIWindow alloc] initWithWindowScene:ws];
     self.window.frame = ws.coordinateSpace.bounds;
-    小秋启动内核与HUD(self.window);
+    self.window.rootViewController = [[XiaoQiuLauncher alloc] init];
+    [self.window makeKeyAndVisible];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        小秋确保内核就绪();
+        NSLog(@"[小秋] kernel=%d machine=%@ build=%@ task_port=0x%x slide=0x%llx",
+              xq_kernel_ready, xq_machine, xq_osbuild,
+              (unsigned)任务端口, (unsigned long long)xq_slide);
+    });
 }
 @end
 

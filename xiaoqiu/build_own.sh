@@ -31,6 +31,8 @@ fi
 echo "=== [4/5] compile XiaoQiu executable from our own sources ==="
 SRCS=(
   "$XQ/main.mm"
+  "$XQ/MemoryState.mm"
+  "$XQ/XiaoQiuLauncher.mm"
   "$XQ/src/ImGui/imgui.cpp"
   "$XQ/src/ImGui/imgui_draw.cpp"
   "$XQ/src/ImGui/imgui_tables.cpp"
