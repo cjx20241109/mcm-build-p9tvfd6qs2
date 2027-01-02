@@ -173,18 +173,16 @@
 }
 
 - (void)等待游戏就绪 {
-    BOOL portOK = 小秋刷新游戏端口();
     pid_t pid = 获取进程ID(@"ShadowTrackerExt");
-    long mod = (pid > 0 && portOK) ? 获取模块地址(pid, @"ShadowTrackerExtra") : -1;
-    BOOL ready = (portOK && pid > 0 && mod > 0x100000000);
+    BOOL ready = (pid > 0);
     self.gameLabel.text = ready
-        ? [NSString stringWithFormat:@"游戏：已就绪 · ShadowTrackerExt (%d)", pid]
-        : [NSString stringWithFormat:@"游戏：等待 ShadowTrackerExt… (%d) port=%@", pid, portOK ? @"OK" : @"-"];
+        ? [NSString stringWithFormat:@"游戏：已运行 · ShadowTrackerExt (%d)", pid]
+        : @"游戏：等待 ShadowTrackerExt…";
     self.gameLabel.textColor = ready
         ? [UIColor colorWithRed:0.0 green:0.9 blue:0.6 alpha:1]
         : [UIColor colorWithWhite:0.9 alpha:1];
     if (ready) {
-        self.statusLabel.text = @"内核与游戏均已就绪，正在进入悬浮窗…";
+        self.statusLabel.text = @"内核已就绪，正在进入悬浮窗（跨进程读取需进程内注入）";
         self.statusLabel.numberOfLines = 2;
         [self performSelector:@selector(进入悬浮窗) withObject:nil afterDelay:0.6];
     } else {

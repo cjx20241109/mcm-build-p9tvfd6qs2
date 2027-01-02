@@ -228,54 +228,15 @@ static uint64_t xq_ipc_port_for_task(uint64_t task) {
 }
 
 // 把目标 ipc_port 作为 SEND right 授予当前进程，返回本地 mach_port_t
+// 禁用：直接手写 ipc_space->is_table 会破坏 is_table_free 链表与 ipc_port 引用计数，触发内核 panic 重启整机
 static mach_port_t xq_grant_send_right(uint64_t ipc_port) {
-    if (!ipc_port) return MACH_PORT_NULL;
-    if (xq_granted_kobj == ipc_port && xq_granted_port != MACH_PORT_NULL) {
-        return xq_granted_port;
-    }
-    uint64_t selfTask = xq_task_for_proc(NULL, getpid());
-    uint64_t selfTable = xq_ipc_table_for_task(selfTask);
-    uint64_t entry_size = xq_off(xq_lara, @"sizeof_ipc_entry");
-    uint64_t off_ie_obj = xq_off(xq_lara, @"off_ipc_entry_ie_object");
-    uint64_t off_ie_bits = xq_off(xq_extra, @"ipc_entry_ie_bits");
-    if (!selfTable || entry_size == 0) return MACH_PORT_NULL;
-    if (off_ie_bits == 0) off_ie_bits = 8;
-
-    for (uint32_t idx = 16; idx < 4096; idx++) {
-        uint64_t slot = selfTable + (uint64_t)idx * entry_size;
-        uint64_t cur_obj  = xq_kread64(slot + off_ie_obj);
-        uint64_t cur_bits = xq_kread64(slot + off_ie_bits);
-        if (cur_obj != 0 || (cur_bits & 0xFFFF0000ULL) != 0) continue;
-        // 先清掉上一次授予的旧槽位，避免游戏重启后留下悬空 ipc_port 引用
-        if (xq_granted_slot) {
-            krw_kwrite64(xq_granted_slot + off_ie_bits, 0);
-            krw_kwrite64(xq_granted_slot + off_ie_obj, 0);
-            xq_granted_slot = 0;
-        }
-        // MACH_PORT_TYPE_SEND (0x00010000) | urefs=1
-        if (krw_kwrite64(slot + off_ie_obj, ipc_port) != KRWStatusOK) return MACH_PORT_NULL;
-        if (krw_kwrite64(slot + off_ie_bits, 0x00010001ULL) != KRWStatusOK) return MACH_PORT_NULL;
-        mach_port_t p = (mach_port_t)(idx << 8);
-        xq_granted_kobj = ipc_port;
-        xq_granted_slot = slot;
-        xq_granted_port = p;
-        xq_append_log([NSString stringWithFormat:@"task port granted: 0x%x <- ipc_port=0x%llx",
-                       (unsigned)p, (unsigned long long)ipc_port]);
-        return p;
-    }
+    (void)ipc_port;
     return MACH_PORT_NULL;
 }
 
 static mach_port_t xq_task_port_for_proc(const char* procPrefix) {
-    if (!xq_kernel_ready) return MACH_PORT_NULL;
-    uint64_t task = xq_task_for_proc(procPrefix, 0);
-    if (!task) return MACH_PORT_NULL;
-    if (xq_cached_task == task && xq_granted_port != MACH_PORT_NULL) return xq_granted_port;
-    uint64_t ipc_port = xq_ipc_port_for_task(task);
-    if (!ipc_port) return MACH_PORT_NULL;
-    mach_port_t p = xq_grant_send_right(ipc_port);
-    if (p != MACH_PORT_NULL) xq_cached_task = task;
-    return p;
+    (void)procPrefix;
+    return MACH_PORT_NULL;
 }
 
 void 小秋确保内核就绪(void) {
