@@ -11,10 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install toolchain
+      - name: Install toolchain (LLVM 21 for arm64e AUTHENTICATED_POINTER relocations)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq clang lld unzip python3-pil
+          sudo apt-get install -y -qq unzip python3-pil wget gnupg
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 21 all
       - name: Build
         run: bash xiaoqiu/build_arm64e.sh
       - uses: actions/upload-artifact@v4

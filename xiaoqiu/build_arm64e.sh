@@ -96,7 +96,7 @@ for s in "${SRCS[@]}"; do
   echo "  cc $(basename "$s")"
   EXTRA=""
   case "$s" in *.mm|*.cpp) EXTRA="-std=c++17 -stdlib=libc++";; esac
-  clang -target arm64e-apple-ios17.0 -isysroot "$SDK" \
+  clang-21 -target arm64e-apple-ios17.0 -isysroot "$SDK" \
     -fobjc-arc -fobjc-runtime=ios-17.0 -O1 $EXTRA \
     -I "$XQ" -I "$XQ/src" -I "$XQ/src/ImGui" \
     -I "$MEM" -I "$MEM/kexploit" -I "$MEM/TaskRop" -I "$MEM/MemInspector" \
@@ -110,8 +110,8 @@ for s in "${SRCS[@]}"; do
 done
 
 echo "=== link XiaoQiu (arm64e) ==="
-clang -target arm64e-apple-ios17.0 -isysroot "$SDK" \
-  -fuse-ld=lld -stdlib=libc++ -Wl,-undefined,dynamic_lookup \
+clang-21 -target arm64e-apple-ios17.0 -isysroot "$SDK" \
+  -fuse-ld=/usr/bin/ld64.lld-21 -stdlib=libc++ -Wl,-undefined,dynamic_lookup \
   -L "$SDK/usr/lib" -F "$SDK/System/Library/Frameworks" \
   -framework Foundation -framework UIKit -framework Metal -framework MetalKit \
   -framework QuartzCore -framework IOKit -framework CoreGraphics -framework Security \
