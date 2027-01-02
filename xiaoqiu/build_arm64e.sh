@@ -31,6 +31,7 @@ if [ ! -d "$OVL/Overlay" ]; then
 fi
 # Ubuntu clang 拒绝文件作用域 ObjC 字面量初始化；nil 仅影响 Apple 开发者源认证
 sed -i 's/NSArray \*hostsNeedingAuth = @\[.*\];/NSArray *hostsNeedingAuth = nil;/' "$MEM/terminus/third_party/libgrabkernel2/src/appledb.m"
+ln -sf VM.h "$MEM/TaskRop/vm.h"
 
 echo "=== [4/5] compile arm64e ==="
 SRCS=(
