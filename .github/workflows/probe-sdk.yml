@@ -1,0 +1,12 @@
+name: Probe Xcode SDK
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos --show-sdk-path
+          ls /Applications | grep Xcode
+          swift --version
