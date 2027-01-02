@@ -20,6 +20,8 @@ if [ ! -f "$SDK/SDKSettings.plist" ]; then
   SDK=$(find /tmp/sdkroot -maxdepth 4 -type d -name "iPhoneOS27.2.sdk" | head -1)
 fi
 echo "SDK=$SDK"
+# LLVM 21 lld 不认识 Xcode 27 新增的 arm64e.x1-ios target，从 TBD 声明中移除
+find "$SDK" -name '*.tbd' -exec sed -i 's/, arm64e\.x1-ios//g' {} +
 
 echo "=== [3/5] Terminus krw (open source kernel layer) ==="
 if [ ! -d "$TERM/sources/krw" ]; then
@@ -72,6 +74,10 @@ done
 echo "=== link XiaoQiu ==="
 clang -target arm64-apple-ios17.0 -isysroot "$SDK" \
   -fuse-ld=lld -stdlib=libc++ -Wl,-undefined,dynamic_lookup \
+  -L "$SDK/usr/lib" -F "$SDK/System/Library/Frameworks" \
+  -framework Foundation -framework UIKit -framework Metal -framework MetalKit \
+  -framework QuartzCore -framework IOKit -framework CoreGraphics -framework Security \
+  -lcompression -lz \
   "${OBJS[@]}" -o "$OUT/XiaoQiu"
 file "$OUT/XiaoQiu"
 ls -lh "$OUT/XiaoQiu"
