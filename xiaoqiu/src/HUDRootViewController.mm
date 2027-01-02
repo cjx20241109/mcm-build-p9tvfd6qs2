@@ -262,6 +262,14 @@ static const int XQ_ROW_COUNT = 9;
 //};
 
 - (void)drawInMTKView:(nonnull MTKView *)view {
+    static int xq_tick = 0;
+    if ((xq_tick++ % 45) == 0 || 模块地址 <= 0) {
+        小秋刷新游戏端口();
+        if (任务端口 != MACH_PORT_NULL) {
+            pid_t xq_pid = 获取进程ID(@"ShadowTrackerExt");
+            if (xq_pid > 0) 模块地址 = 获取模块地址(xq_pid, @"ShadowTrackerExtra");
+        }
+    }
     ImGuiIO& _ImGuiIO = ImGui::GetIO();
     
     float 像素比例 = view.window.screen.scale ?: UIScreen.mainScreen.scale;

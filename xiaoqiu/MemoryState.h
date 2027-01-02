@@ -13,3 +13,5 @@ extern NSString* xq_kernel_log;
 void 小秋确保内核就绪(void);
 // 进程运行中重新获取游戏 task port（游戏重启后仍需能连上）
 BOOL 小秋刷新游戏端口(void);
+// 内核初始化失败后允许重试
+void 小秋重置内核初始化(void);

@@ -49,7 +49,6 @@ extern "C" {
 
 static pid_t 获取进程ID(NSString* 进程字符) {
     小秋刷新游戏端口();
-    if (任务端口 == MACH_PORT_NULL) return -1;
     size_t 进程列表长度 = 0;
     static const int 系统参数列表[] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0};
     int 返回结果 = sysctl((int*)系统参数列表, (sizeof(系统参数列表) / sizeof(*系统参数列表)) - 1, nullptr, &进程列表长度, nullptr, 0);

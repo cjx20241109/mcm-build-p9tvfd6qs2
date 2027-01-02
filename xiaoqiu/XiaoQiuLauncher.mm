@@ -109,16 +109,16 @@
     self.autoStarted = YES;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         小秋确保内核就绪();
-        BOOL ok = xq_kernel_ready && (任务端口 != MACH_PORT_NULL);
+        BOOL kernelOK = xq_kernel_ready;
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.kernelLabel.text = ok
+            self.kernelLabel.text = kernelOK
                 ? [NSString stringWithFormat:@"内核：就绪 · %@ / %@", xq_machine, xq_osbuild]
                 : [NSString stringWithFormat:@"内核：未就绪 · %@ / %@", xq_machine, xq_osbuild];
-            self.kernelLabel.textColor = ok
+            self.kernelLabel.textColor = kernelOK
                 ? [UIColor colorWithRed:0.0 green:0.9 blue:0.6 alpha:1]
                 : [UIColor colorWithRed:1.0 green:0.5 blue:0.3 alpha:1];
         });
-        if (!ok) {
+        if (!kernelOK) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 NSArray* lines = [xq_kernel_log componentsSeparatedByString:@"\n"];
                 NSMutableArray* tail = [NSMutableArray array];
@@ -132,12 +132,12 @@
                     : @"内核 profile 未加载，请确认系统为 iOS 27.0–27.2.1";
                 self.statusLabel.numberOfLines = 4;
                 self.statusLabel.font = [UIFont systemFontOfSize:11];
+                self.autoStarted = NO;
             });
             return;
         }
-        // 拉起和平精英
+        // 内核已就绪，直接拉起和平精英，游戏端口在游戏起来后再轮询
         [self 拉起游戏];
-        // 轮询等待游戏进程就绪
         [self performSelectorOnMainThread:@selector(等待游戏就绪) withObject:nil waitUntilDone:NO];
     });
 }
@@ -173,17 +173,19 @@
 }
 
 - (void)等待游戏就绪 {
+    BOOL portOK = 小秋刷新游戏端口();
     pid_t pid = 获取进程ID(@"ShadowTrackerExt");
-    long mod = (pid > 0) ? 获取模块地址(pid, @"ShadowTrackerExtra") : -1;
-    BOOL ready = (pid > 0 && mod > 0x100000000);
+    long mod = (pid > 0 && portOK) ? 获取模块地址(pid, @"ShadowTrackerExtra") : -1;
+    BOOL ready = (portOK && pid > 0 && mod > 0x100000000);
     self.gameLabel.text = ready
         ? [NSString stringWithFormat:@"游戏：已就绪 · ShadowTrackerExt (%d)", pid]
-        : [NSString stringWithFormat:@"游戏：等待 ShadowTrackerExt… (%d)", pid];
+        : [NSString stringWithFormat:@"游戏：等待 ShadowTrackerExt… (%d) port=%@", pid, portOK ? @"OK" : @"-"];
     self.gameLabel.textColor = ready
         ? [UIColor colorWithRed:0.0 green:0.9 blue:0.6 alpha:1]
         : [UIColor colorWithWhite:0.9 alpha:1];
     if (ready) {
         self.statusLabel.text = @"内核与游戏均已就绪，正在进入悬浮窗…";
+        self.statusLabel.numberOfLines = 2;
         [self performSelector:@selector(进入悬浮窗) withObject:nil afterDelay:0.6];
     } else {
         [self performSelector:@selector(等待游戏就绪) withObject:nil afterDelay:1.0];
@@ -191,6 +193,8 @@
 }
 
 - (void)一键启动 {
+    if (!xq_kernel_ready) 小秋重置内核初始化();
+    self.autoStarted = NO;
     [self 自动启动];
 }
 

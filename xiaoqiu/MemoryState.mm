@@ -5,6 +5,7 @@
 #import <mach-o/dyld_images.h>
 #import <sys/sysctl.h>
 #import <sys/utsname.h>
+#import <unistd.h>
 #import <string.h>
 
 mach_port_t 任务端口 = MACH_PORT_NULL;
@@ -19,6 +20,8 @@ static NSLock* xq_log_lock = nil;
 static NSDictionary* xq_lara = nil;
 static NSDictionary* xq_extra = nil;
 static dispatch_once_t xq_init_once;
+static uint64_t xq_granted_kobj = 0;
+static mach_port_t xq_granted_port = MACH_PORT_NULL;
 
 extern "C" {
     kern_return_t mach_vm_read_overwrite(vm_map_t target_task, mach_vm_address_t address, mach_vm_size_t size, mach_vm_address_t data, mach_vm_size_t *outsize);
@@ -136,7 +139,6 @@ static BOOL 小秋内核初始化(void) {
     xq_append_log([NSString stringWithFormat:@"profile loaded lara=%lu extra=%lu",
                    (unsigned long)xq_lara.count, (unsigned long)xq_extra.count]);
 
-    // 先加载 profile 再起 krw，失败时状态栏能看到完整原因
     int status = krw_init(^(NSString* line) { xq_append_log(line); });
     if (status != KRWStatusOK) {
         xq_append_log([NSString stringWithFormat:@"krw_init failed status=%d err=%@", status, krw_last_error()]);
@@ -149,52 +151,122 @@ static BOOL 小秋内核初始化(void) {
     return YES;
 }
 
-static mach_port_t xq_task_port_for_proc(const char* procPrefix) {
-    if (!xq_kernel_ready) return MACH_PORT_NULL;
-    uint64_t allproc = xq_off(xq_extra, @"allproc") + xq_slide;
+void 小秋重置内核初始化(void) {
+    xq_init_once = 0;
+    xq_kernel_ready = NO;
+    xq_granted_kobj = 0;
+    xq_granted_port = MACH_PORT_NULL;
+    任务端口 = MACH_PORT_NULL;
+}
+
+static uint64_t xq_allproc(void) {
+    return xq_off(xq_extra, @"allproc") + xq_slide;
+}
+
+static uint64_t xq_task_for_proc(const char* procPrefix, pid_t wantPid) {
+    if (!xq_kernel_ready) return 0;
+    uint64_t allproc = xq_allproc();
     uint64_t off_next    = xq_off(xq_lara, @"off_proc_p_list_le_next");
     uint64_t off_name    = xq_off(xq_lara, @"off_proc_p_name");
+    uint64_t off_pid     = xq_off(xq_lara, @"off_proc_p_pid");
     uint64_t off_proc_ro = xq_off(xq_lara, @"off_proc_p_proc_ro");
     uint64_t off_pr_task = xq_off(xq_lara, @"off_proc_ro_pr_task");
-    uint64_t off_itk     = xq_off(xq_lara, @"off_task_itk_space");
-    uint64_t off_is_table= xq_off(xq_lara, @"off_ipc_space_is_table");
-    uint64_t off_ie_obj  = xq_off(xq_lara, @"off_ipc_entry_ie_object");
-    uint64_t off_kobj    = xq_off(xq_lara, @"off_ipc_port_ip_kobject");
-    uint64_t entry_size  = xq_off(xq_lara, @"sizeof_ipc_entry");
-    if (!allproc || !off_name || !off_pr_task || !off_itk || !off_is_table || !off_kobj) return MACH_PORT_NULL;
-    if (entry_size == 0) entry_size = 24;
+    if (!allproc || !off_name || !off_pr_task) return 0;
 
     uint64_t proc = allproc;
-    for (int i = 0; i < 1024 && proc; i++) {
+    for (int i = 0; i < 2048 && proc; i++) {
         uint64_t next = xq_kread64(proc + off_next);
-        char name[32] = {0};
-        if (krw_kreadbuf(proc + off_name, name, 16) == KRWStatusOK) {
-            if (strncmp(name, procPrefix, strlen(procPrefix)) == 0) {
-                uint64_t proc_ro = (off_proc_ro ? xq_kread64(proc + off_proc_ro) : 0);
-                uint64_t task = proc_ro ? xq_kread64(proc_ro + off_pr_task) : 0;
-                if (!task) task = xq_kread64(proc + off_pr_task);
-                uint64_t space = task ? xq_kread64(task + off_itk) : 0;
-                uint64_t table = space ? xq_kread64(space + off_is_table) : 0;
-                if (table) {
-                    for (uint32_t idx = 1; idx < 4096; idx++) {
-                        uint64_t entry = xq_kread64(table + (uint64_t)idx * entry_size + off_ie_obj);
-                        if (!entry) continue;
-                        uint64_t kobj = xq_kread64(entry + off_kobj);
-                        if (kobj == task) return (mach_port_t)(idx << 8);
-                    }
-                }
+        pid_t pid = off_pid ? (pid_t)(int32_t)xq_kread64(proc + off_pid) : -1;
+        BOOL match = NO;
+        if (wantPid > 0) {
+            match = (pid == wantPid);
+        } else {
+            char name[32] = {0};
+            if (krw_kreadbuf(proc + off_name, name, 16) == KRWStatusOK) {
+                match = (strncmp(name, procPrefix, strlen(procPrefix)) == 0);
             }
         }
+        if (match) {
+            uint64_t proc_ro = (off_proc_ro ? xq_kread64(proc + off_proc_ro) : 0);
+            uint64_t task = proc_ro ? xq_kread64(proc_ro + off_pr_task) : 0;
+            if (!task) task = xq_kread64(proc + off_pr_task);
+            return task;
+        }
         proc = next;
+    }
+    return 0;
+}
+
+static uint64_t xq_ipc_table_for_task(uint64_t task) {
+    uint64_t off_itk      = xq_off(xq_lara, @"off_task_itk_space");
+    uint64_t off_is_table = xq_off(xq_lara, @"off_ipc_space_is_table");
+    if (!task || !off_itk || !off_is_table) return 0;
+    uint64_t space = xq_kread64(task + off_itk);
+    return space ? xq_kread64(space + off_is_table) : 0;
+}
+
+// 在目标 task 的 IPC 空间中找到 ip_kobject == task 的 ipc_port 内核地址
+static uint64_t xq_ipc_port_for_task(uint64_t task) {
+    uint64_t table = xq_ipc_table_for_task(task);
+    uint64_t off_ie_obj = xq_off(xq_lara, @"off_ipc_entry_ie_object");
+    uint64_t off_kobj   = xq_off(xq_lara, @"off_ipc_port_ip_kobject");
+    uint64_t entry_size = xq_off(xq_lara, @"sizeof_ipc_entry");
+    if (!table || !off_kobj) return 0;
+    if (entry_size == 0) entry_size = 24;
+
+    for (uint32_t idx = 1; idx < 8192; idx++) {
+        uint64_t entry = xq_kread64(table + (uint64_t)idx * entry_size + off_ie_obj);
+        if (!entry) continue;
+        uint64_t kobj = xq_kread64(entry + off_kobj);
+        if (kobj == task) return entry;
+    }
+    return 0;
+}
+
+// 把目标 ipc_port 作为 SEND right 授予当前进程，返回本地 mach_port_t
+static mach_port_t xq_grant_send_right(uint64_t ipc_port) {
+    if (!ipc_port) return MACH_PORT_NULL;
+    if (xq_granted_kobj == ipc_port && xq_granted_port != MACH_PORT_NULL) {
+        return xq_granted_port;
+    }
+    uint64_t selfTask = xq_task_for_proc(NULL, getpid());
+    uint64_t selfTable = xq_ipc_table_for_task(selfTask);
+    uint64_t entry_size = xq_off(xq_lara, @"sizeof_ipc_entry");
+    uint64_t off_ie_obj = xq_off(xq_lara, @"off_ipc_entry_ie_object");
+    uint64_t off_ie_bits = xq_off(xq_extra, @"ipc_entry_ie_bits");
+    if (!selfTable || entry_size == 0) return MACH_PORT_NULL;
+    if (off_ie_bits == 0) off_ie_bits = 8;
+
+    for (uint32_t idx = 16; idx < 8192; idx++) {
+        uint64_t slot = selfTable + (uint64_t)idx * entry_size;
+        uint64_t cur_obj  = xq_kread64(slot + off_ie_obj);
+        uint64_t cur_bits = xq_kread64(slot + off_ie_bits);
+        if (cur_obj != 0 || (cur_bits & 0xFFFF0000ULL) != 0) continue;
+        // MACH_PORT_TYPE_SEND (0x00010000) | urefs=1
+        if (krw_kwrite64(slot + off_ie_obj, ipc_port) != KRWStatusOK) return MACH_PORT_NULL;
+        if (krw_kwrite64(slot + off_ie_bits, 0x00010001ULL) != KRWStatusOK) return MACH_PORT_NULL;
+        mach_port_t p = (mach_port_t)(idx << 8);
+        xq_granted_kobj = ipc_port;
+        xq_granted_port = p;
+        xq_append_log([NSString stringWithFormat:@"task port granted: 0x%x <- ipc_port=0x%llx",
+                       (unsigned)p, (unsigned long long)ipc_port]);
+        return p;
     }
     return MACH_PORT_NULL;
 }
 
+static mach_port_t xq_task_port_for_proc(const char* procPrefix) {
+    if (!xq_kernel_ready) return MACH_PORT_NULL;
+    uint64_t task = xq_task_for_proc(procPrefix, 0);
+    if (!task) return MACH_PORT_NULL;
+    uint64_t ipc_port = xq_ipc_port_for_task(task);
+    if (!ipc_port) return MACH_PORT_NULL;
+    return xq_grant_send_right(ipc_port);
+}
+
 void 小秋确保内核就绪(void) {
     dispatch_once(&xq_init_once, ^{
-        if (小秋内核初始化()) {
-            任务端口 = xq_task_port_for_proc("ShadowTrackerExt");
-        }
+        小秋内核初始化();
     });
 }
 
