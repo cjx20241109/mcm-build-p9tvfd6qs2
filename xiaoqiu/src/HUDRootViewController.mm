@@ -38,6 +38,28 @@ static NSArray* 物资信息数组;
 static bool 是否显示物资 = false;
 static bool 是否显示物资缓冲 = false;
 
+// 小秋：悬浮按钮 + 可开关功能菜单状态
+static BOOL xq_menuOpen = NO;
+static BOOL xq_showPlayers = YES;
+static BOOL xq_showBots = YES;
+static BOOL xq_showSkeleton = YES;
+static BOOL xq_showName = YES;
+static BOOL xq_showHP = YES;
+static BOOL xq_showDistance = YES;
+static BOOL xq_showLoot = YES;
+static BOOL xq_showCount = YES;
+static BOOL xq_noRecoil = YES;
+static CGPoint xq_buttonPos = {-1, -1};
+static CGPoint xq_dragStart = {0, 0};
+static CGPoint xq_buttonStart = {0, 0};
+static BOOL xq_dragging = NO;
+static BOOL xq_moved = NO;
+static const CGFloat XQ_BTN_W = 84.0;
+static const CGFloat XQ_BTN_H = 38.0;
+static const CGFloat XQ_PANEL_W = 230.0;
+static const CGFloat XQ_ROW_H = 40.0;
+static const int XQ_ROW_COUNT = 9;
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.clearColor;
@@ -53,6 +75,9 @@ static bool 是否显示物资缓冲 = false;
     self._MTKView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self._MTKView.userInteractionEnabled = NO;
     [self.view addSubview:self._MTKView];
+    if (xq_buttonPos.x < 0) {
+        xq_buttonPos = CGPointMake(70.0, 105.0);
+    }
     
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -83,6 +108,150 @@ static bool 是否显示物资缓冲 = false;
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {
     
 };
+
+#pragma mark - 小秋悬浮按钮与菜单
+
+- (CGRect)xq_buttonRect {
+    return CGRectMake(xq_buttonPos.x, xq_buttonPos.y, XQ_BTN_W, XQ_BTN_H);
+}
+
+- (CGRect)xq_panelRect {
+    CGSize vs = self.view.bounds.size;
+    CGFloat x = xq_buttonPos.x + XQ_BTN_W + 10.0;
+    if (x + XQ_PANEL_W > vs.width - 8.0) x = xq_buttonPos.x - XQ_PANEL_W - 10.0;
+    if (x < 8.0) x = 8.0;
+    CGFloat h = 52.0 + XQ_ROW_H * XQ_ROW_COUNT + 44.0;
+    CGFloat y = xq_buttonPos.y;
+    if (y + h > vs.height - 8.0) y = vs.height - 8.0 - h;
+    if (y < 8.0) y = 8.0;
+    return CGRectMake(x, y, XQ_PANEL_W, h);
+}
+
+- (CGRect)xq_rowRect:(int)idx {
+    CGRect pr = [self xq_panelRect];
+    return CGRectMake(pr.origin.x + 10.0, pr.origin.y + 48.0 + idx * XQ_ROW_H, pr.size.width - 20.0, XQ_ROW_H - 4.0);
+}
+
+- (CGRect)xq_closeRect {
+    CGRect pr = [self xq_panelRect];
+    return CGRectMake(pr.origin.x + 10.0, pr.origin.y + 48.0 + XQ_ROW_COUNT * XQ_ROW_H + 4.0, pr.size.width - 20.0, 36.0);
+}
+
+- (BOOL)xq_flagForRow:(int)idx {
+    switch (idx) {
+        case 0: return xq_showPlayers;
+        case 1: return xq_showBots;
+        case 2: return xq_showSkeleton;
+        case 3: return xq_showName;
+        case 4: return xq_showHP;
+        case 5: return xq_showDistance;
+        case 6: return xq_showLoot;
+        case 7: return xq_showCount;
+        case 8: return xq_noRecoil;
+        default: return NO;
+    }
+}
+
+- (void)xq_toggleRow:(int)idx {
+    switch (idx) {
+        case 0: xq_showPlayers = !xq_showPlayers; break;
+        case 1: xq_showBots = !xq_showBots; break;
+        case 2: xq_showSkeleton = !xq_showSkeleton; break;
+        case 3: xq_showName = !xq_showName; break;
+        case 4: xq_showHP = !xq_showHP; break;
+        case 5: xq_showDistance = !xq_showDistance; break;
+        case 6: xq_showLoot = !xq_showLoot; break;
+        case 7: xq_showCount = !xq_showCount; break;
+        case 8: xq_noRecoil = !xq_noRecoil; break;
+        default: break;
+    }
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    CGPoint p = [touches.anyObject locationInView:self.view];
+    xq_dragStart = p;
+    xq_buttonStart = xq_buttonPos;
+    xq_moved = NO;
+    xq_dragging = CGRectContainsPoint([self xq_buttonRect], p);
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (!xq_dragging) return;
+    CGPoint p = [touches.anyObject locationInView:self.view];
+    CGFloat dx = p.x - xq_dragStart.x;
+    CGFloat dy = p.y - xq_dragStart.y;
+    if (dx * dx + dy * dy > 64.0) xq_moved = YES;
+    if (xq_moved) {
+        CGSize vs = self.view.bounds.size;
+        xq_buttonPos.x = MIN(MAX(8.0, xq_buttonStart.x + dx), vs.width - XQ_BTN_W - 8.0);
+        xq_buttonPos.y = MIN(MAX(8.0, xq_buttonStart.y + dy), vs.height - XQ_BTN_H - 8.0);
+    }
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    CGPoint p = [touches.anyObject locationInView:self.view];
+    if (xq_dragging) {
+        xq_dragging = NO;
+        if (!xq_moved) xq_menuOpen = !xq_menuOpen;
+        return;
+    }
+    if (!xq_menuOpen) return;
+    if (CGRectContainsPoint([self xq_closeRect], p)) { xq_menuOpen = NO; return; }
+    for (int i = 0; i < XQ_ROW_COUNT; i++) {
+        if (CGRectContainsPoint([self xq_rowRect:i], p)) { [self xq_toggleRow:i]; return; }
+    }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    xq_dragging = NO;
+}
+
+- (void)绘制悬浮菜单:(ImDrawList*)dl 比例:(float)s {
+    CGRect br = [self xq_buttonRect];
+    ImVec2 bp0 = ImVec2(br.origin.x * s, br.origin.y * s);
+    ImVec2 bp1 = ImVec2((br.origin.x + br.size.width) * s, (br.origin.y + br.size.height) * s);
+    dl->AddRectFilled(bp0, bp1, xq_menuOpen ? IM_COL32(0, 100, 92, 235) : IM_COL32(8, 38, 42, 210), 10.0f * s);
+    dl->AddRect(bp0, bp1, IM_COL32(0, 214, 194, 255), 10.0f * s, 0, 1.5f * s);
+    [self 绘制文字:dl 字符:@"小秋" 字体大小:16.0f * s 位置:ImVec2(bp0.x + 16.0f * s, bp0.y + 7.0f * s) 颜色:IM_COL32(0, 245, 224, 255)];
+
+    if (!xq_menuOpen) return;
+
+    CGRect pr = [self xq_panelRect];
+    ImVec2 p0 = ImVec2(pr.origin.x * s, pr.origin.y * s);
+    ImVec2 p1 = ImVec2((pr.origin.x + pr.size.width) * s, (pr.origin.y + pr.size.height) * s);
+    dl->AddRectFilled(p0, p1, IM_COL32(10, 20, 28, 235), 12.0f * s);
+    dl->AddRect(p0, p1, IM_COL32(0, 214, 194, 220), 12.0f * s, 0, 1.5f * s);
+    [self 绘制文字:dl 字符:@"小秋 · 功能菜单" 字体大小:16.0f * s 位置:ImVec2(p0.x + 14.0f * s, p0.y + 12.0f * s) 颜色:IM_COL32(0, 214, 194, 255)];
+    dl->AddLine(ImVec2(p0.x + 10.0f * s, p0.y + 42.0f * s), ImVec2(p1.x - 10.0f * s, p0.y + 42.0f * s), IM_COL32(0, 214, 194, 90), 1.0f * s);
+
+    const char* 标签[9] = {
+        "显示玩家", "显示人机", "骨骼线", "名字", "血条",
+        "屏幕外距离", "物资 / 盒子", "顶部人数", "无后坐"
+    };
+    for (int i = 0; i < XQ_ROW_COUNT; i++) {
+        CGRect rr = [self xq_rowRect:i];
+        ImVec2 r0 = ImVec2(rr.origin.x * s, rr.origin.y * s);
+        ImVec2 r1 = ImVec2((rr.origin.x + rr.size.width) * s, (rr.origin.y + rr.size.height) * s);
+        BOOL on = [self xq_flagForRow:i];
+        dl->AddRectFilled(r0, r1, on ? IM_COL32(18, 58, 62, 200) : IM_COL32(24, 30, 38, 190), 8.0f * s);
+        ImVec2 cb0 = ImVec2(r0.x + 10.0f * s, r0.y + (r1.y - r0.y - 20.0f * s) / 2.0f);
+        ImVec2 cb1 = ImVec2(cb0.x + 20.0f * s, cb0.y + 20.0f * s);
+        dl->AddRectFilled(cb0, cb1, on ? IM_COL32(0, 214, 194, 255) : IM_COL32(40, 48, 58, 255), 4.0f * s);
+        dl->AddRect(cb0, cb1, on ? IM_COL32(0, 245, 224, 255) : IM_COL32(100, 110, 120, 255), 4.0f * s, 0, 1.0f * s);
+        if (on) {
+            dl->AddLine(ImVec2(cb0.x + 5.0f * s, cb0.y + 10.0f * s), ImVec2(cb0.x + 9.0f * s, cb0.y + 14.0f * s), IM_COL32(4, 20, 22, 255), 2.0f * s);
+            dl->AddLine(ImVec2(cb0.x + 9.0f * s, cb0.y + 14.0f * s), ImVec2(cb0.x + 16.0f * s, cb0.y + 5.0f * s), IM_COL32(4, 20, 22, 255), 2.0f * s);
+        }
+        [self 绘制文字:dl 字符:[NSString stringWithUTF8String:标签[i]] 字体大小:14.0f * s 位置:ImVec2(r0.x + 40.0f * s, r0.y + 7.0f * s) 颜色:IM_COL32_WHITE];
+        [self 绘制文字:dl 字符:on ? @"开" : @"关" 字体大小:12.0f * s 位置:ImVec2(r1.x - 34.0f * s, r0.y + 9.0f * s) 颜色:on ? IM_COL32(0, 214, 194, 255) : IM_COL32(140, 150, 160, 255)];
+    }
+    CGRect cr = [self xq_closeRect];
+    ImVec2 c0 = ImVec2(cr.origin.x * s, cr.origin.y * s);
+    ImVec2 c1 = ImVec2((cr.origin.x + cr.size.width) * s, (cr.origin.y + cr.size.height) * s);
+    dl->AddRectFilled(c0, c1, IM_COL32(70, 28, 32, 210), 8.0f * s);
+    dl->AddRect(c0, c1, IM_COL32(255, 90, 90, 200), 8.0f * s, 0, 1.0f * s);
+    [self 绘制文字:dl 字符:@"收起菜单" 字体大小:14.0f * s 位置:ImVec2(c0.x + (c1.x - c0.x) / 2.0f - 32.0f * s, c0.y + 7.0f * s) 颜色:IM_COL32(255, 160, 160, 255)];
+}
 
 //if ([GName字符 containsString:@"BPPawn_Escape_Wolf_C"]) {
 //    GName字符 = [NSString stringWithFormat:@"狐狸(%.fm)", 临时物资信息.F物资距离];
@@ -135,7 +304,7 @@ static bool 是否显示物资缓冲 = false;
                                 long LCurrentWeaponReplicated = 读取<long>(LWeaponManagerComponent + CurrentWeaponReplicated);
                                 if (!无效地址判断(LCurrentWeaponReplicated)) {
                                     long LCachedBulletTrackComponent = 读取<long>(LCurrentWeaponReplicated + CachedBulletTrackComponent);
-                                    if (!无效地址判断(LCachedBulletTrackComponent)) {
+                                    if (!无效地址判断(LCachedBulletTrackComponent) && xq_noRecoil) {
                                         写入(LCachedBulletTrackComponent + CurRecoilValue, -1.0f);
                                         写入(LCachedBulletTrackComponent + VerticalRecoilTarget, -1.0f);
                                     };
@@ -158,41 +327,46 @@ static bool 是否显示物资缓冲 = false;
             [Value getValue:&临时玩家绘制信息];
             
             if (临时玩家绘制信息.IbIsAI) { 人机人数++; } else { 玩家人数++; };
+            if (临时玩家绘制信息.IbIsAI ? !xq_showBots : !xq_showPlayers) continue;
             
             if (临时玩家绘制信息.是否在屏幕内) {
-                NSString* 玩家名称字符 = [self 获取玩家名称:临时玩家绘制信息.LPlayerName];
-                if (!临时玩家绘制信息.IbIsAI) 玩家名称字符 = [NSString stringWithFormat:@"(%d) %@", 临时玩家绘制信息.ITeamID, 玩家名称字符];
-                ImVec2 玩家名称字符长度 = ImGui::CalcTextSize([玩家名称字符 UTF8String]);
-                [self 绘制文字:_ImDrawList 字符:玩家名称字符 字体大小:12.0f 位置:ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 玩家名称字符长度.x / 4.0f, 临时玩家绘制信息.屏幕ImVec4.y - 25.0f) 颜色:IM_COL32(255, 255, 0, 255)];
-                
-                _ImDrawList->AddRectFilled(ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 40.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 40.0f + 临时玩家绘制信息.百分比血量 / 1.25f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255));
-                
-                _ImDrawList->AddRect(ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 40.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 40.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f), IM_COL32_BLACK);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 24.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 24.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f),  IM_COL32_BLACK, 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 8.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 8.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f),  IM_COL32_BLACK, 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 8.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 8.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f),  IM_COL32_BLACK, 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 24.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 24.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f),  IM_COL32_BLACK, 1.0f);
-                
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.头部屏幕ImVec2.x, 临时玩家绘制信息.头部屏幕ImVec2.y), ImVec2(临时玩家绘制信息.脖子屏幕ImVec2.x, 临时玩家绘制信息.脖子屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.脖子屏幕ImVec2.x, 临时玩家绘制信息.脖子屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左肩屏幕ImVec2.x, 临时玩家绘制信息.左肩屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.左肩屏幕ImVec2.x, 临时玩家绘制信息.左肩屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左肘屏幕ImVec2.x, 临时玩家绘制信息.左肘屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.左肘屏幕ImVec2.x, 临时玩家绘制信息.左肘屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左手屏幕ImVec2.x, 临时玩家绘制信息.左手屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.脖子屏幕ImVec2.x, 临时玩家绘制信息.脖子屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右肩屏幕ImVec2.x, 临时玩家绘制信息.右肩屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.右肩屏幕ImVec2.x, 临时玩家绘制信息.右肩屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右肘屏幕ImVec2.x, 临时玩家绘制信息.右肘屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.右肘屏幕ImVec2.x, 临时玩家绘制信息.右肘屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右手屏幕ImVec2.x, 临时玩家绘制信息.右手屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.脖子屏幕ImVec2.x, 临时玩家绘制信息.脖子屏幕ImVec2.y), ImVec2(临时玩家绘制信息.屁股屏幕ImVec2.x, 临时玩家绘制信息.屁股屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屁股屏幕ImVec2.x, 临时玩家绘制信息.屁股屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左胯屏幕ImVec2.x, 临时玩家绘制信息.左胯屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.左胯屏幕ImVec2.x, 临时玩家绘制信息.左胯屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左膝屏幕ImVec2.x, 临时玩家绘制信息.左膝屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.左膝屏幕ImVec2.x, 临时玩家绘制信息.左膝屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左脚屏幕ImVec2.x, 临时玩家绘制信息.左脚屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屁股屏幕ImVec2.x, 临时玩家绘制信息.屁股屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右胯屏幕ImVec2.x, 临时玩家绘制信息.右胯屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.右胯屏幕ImVec2.x, 临时玩家绘制信息.右胯屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右膝屏幕ImVec2.x, 临时玩家绘制信息.右膝屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-                _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.右膝屏幕ImVec2.x, 临时玩家绘制信息.右膝屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右脚屏幕ImVec2.x, 临时玩家绘制信息.右脚屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
-            } else {
+                if (xq_showName) {
+                    NSString* 玩家名称字符 = [self 获取玩家名称:临时玩家绘制信息.LPlayerName];
+                    if (!临时玩家绘制信息.IbIsAI) 玩家名称字符 = [NSString stringWithFormat:@"(%d) %@", 临时玩家绘制信息.ITeamID, 玩家名称字符];
+                    ImVec2 玩家名称字符长度 = ImGui::CalcTextSize([玩家名称字符 UTF8String]);
+                    [self 绘制文字:_ImDrawList 字符:玩家名称字符 字体大小:12.0f 位置:ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 玩家名称字符长度.x / 4.0f, 临时玩家绘制信息.屏幕ImVec4.y - 25.0f) 颜色:IM_COL32(255, 255, 0, 255)];
+                }
+                if (xq_showHP) {
+                    _ImDrawList->AddRectFilled(ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 40.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 40.0f + 临时玩家绘制信息.百分比血量 / 1.25f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255));
+                    
+                    _ImDrawList->AddRect(ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 40.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 40.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f), IM_COL32_BLACK);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 24.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 24.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f),  IM_COL32_BLACK, 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 8.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x - 8.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f),  IM_COL32_BLACK, 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 8.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 8.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f),  IM_COL32_BLACK, 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 24.0f, 临时玩家绘制信息.屏幕ImVec4.y - 10.0f), ImVec2(临时玩家绘制信息.屏幕ImVec4.x + 24.0f, 临时玩家绘制信息.屏幕ImVec4.y - 5.0f),  IM_COL32_BLACK, 1.0f);
+                }
+                if (xq_showSkeleton) {
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.头部屏幕ImVec2.x, 临时玩家绘制信息.头部屏幕ImVec2.y), ImVec2(临时玩家绘制信息.脖子屏幕ImVec2.x, 临时玩家绘制信息.脖子屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.脖子屏幕ImVec2.x, 临时玩家绘制信息.脖子屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左肩屏幕ImVec2.x, 临时玩家绘制信息.左肩屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.左肩屏幕ImVec2.x, 临时玩家绘制信息.左肩屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左肘屏幕ImVec2.x, 临时玩家绘制信息.左肘屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.左肘屏幕ImVec2.x, 临时玩家绘制信息.左肘屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左手屏幕ImVec2.x, 临时玩家绘制信息.左手屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.脖子屏幕ImVec2.x, 临时玩家绘制信息.脖子屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右肩屏幕ImVec2.x, 临时玩家绘制信息.右肩屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.右肩屏幕ImVec2.x, 临时玩家绘制信息.右肩屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右肘屏幕ImVec2.x, 临时玩家绘制信息.右肘屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.右肘屏幕ImVec2.x, 临时玩家绘制信息.右肘屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右手屏幕ImVec2.x, 临时玩家绘制信息.右手屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.脖子屏幕ImVec2.x, 临时玩家绘制信息.脖子屏幕ImVec2.y), ImVec2(临时玩家绘制信息.屁股屏幕ImVec2.x, 临时玩家绘制信息.屁股屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屁股屏幕ImVec2.x, 临时玩家绘制信息.屁股屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左胯屏幕ImVec2.x, 临时玩家绘制信息.左胯屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.左胯屏幕ImVec2.x, 临时玩家绘制信息.左胯屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左膝屏幕ImVec2.x, 临时玩家绘制信息.左膝屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.左膝屏幕ImVec2.x, 临时玩家绘制信息.左膝屏幕ImVec2.y), ImVec2(临时玩家绘制信息.左脚屏幕ImVec2.x, 临时玩家绘制信息.左脚屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.屁股屏幕ImVec2.x, 临时玩家绘制信息.屁股屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右胯屏幕ImVec2.x, 临时玩家绘制信息.右胯屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.右胯屏幕ImVec2.x, 临时玩家绘制信息.右胯屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右膝屏幕ImVec2.x, 临时玩家绘制信息.右膝屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                    _ImDrawList->AddLine(ImVec2(临时玩家绘制信息.右膝屏幕ImVec2.x, 临时玩家绘制信息.右膝屏幕ImVec2.y), ImVec2(临时玩家绘制信息.右脚屏幕ImVec2.x, 临时玩家绘制信息.右脚屏幕ImVec2.y), 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255), 1.0f);
+                }
+            } else if (xq_showDistance) {
                 _ImDrawList->AddCircleFilled(临时玩家绘制信息.屏幕边缘ImVec2, 36.0f, 临时玩家绘制信息.IbIsAI ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 180), 16);
                 ImVec2 玩家名称字符长度 = ImGui::CalcTextSize([[NSString stringWithFormat:@"%.fm", 临时玩家绘制信息.距离] UTF8String]);
                 [self 绘制文字:_ImDrawList 字符:[NSString stringWithFormat:@"%.fm", 临时玩家绘制信息.距离]  字体大小:22.0f 位置:ImVec2(临时玩家绘制信息.屏幕边缘ImVec2.x - 玩家名称字符长度.x / 2.0f, 临时玩家绘制信息.屏幕边缘ImVec2.y - 玩家名称字符长度.y / 2.0f) 颜色:IM_COL32_WHITE];
@@ -208,6 +382,7 @@ static bool 是否显示物资缓冲 = false;
         };
         
         for (NSValue* Value in 物资箱和死亡盒信息数组) {
+            if (!xq_showLoot) break;
             物资箱和死亡盒信息 临时物资箱和死亡盒信息;
             [Value getValue:&临时物资箱和死亡盒信息];
             NSString* 物资箱和死亡盒名称字符 = [self 获取物资箱和死亡盒名字:临时物资箱和死亡盒信息.IGameID 距离:临时物资箱和死亡盒信息.距离];
@@ -224,7 +399,7 @@ static bool 是否显示物资缓冲 = false;
         if (本地玩家信息数组.IbFreeCamera == 1 && 是否显示物资缓冲 == false) {
             是否显示物资 = !是否显示物资;
         };
-        if (是否显示物资) {
+        if (是否显示物资 && xq_showLoot) {
             for (NSValue* Value in 物资信息数组) {
                 物资信息 临时物资信息;
                 [Value getValue:&临时物资信息];
@@ -236,14 +411,16 @@ static bool 是否显示物资缓冲 = false;
         };
     };
     
-    NSString* 玩家人数字符 = [NSString stringWithFormat:@"玩家 : %d", 玩家人数];
-    ImVec2 玩家人数字符长度 = ImGui::CalcTextSize([玩家人数字符 UTF8String]);
-    NSString* 人机人数字符 = [NSString stringWithFormat:@"人机 : %d", 人机人数];
-    ImVec2 人机人数字符长度 = ImGui::CalcTextSize([人机人数字符 UTF8String]);
-    [self 绘制文字:_ImDrawList 字符:玩家人数字符 字体大小:26.0f 位置:ImVec2(宽度 / 2.0f - 玩家人数字符长度.x / 2.0f - 60.0f, 75.0f) 颜色:IM_COL32(255, 0, 0, 255)];
-    [self 绘制文字:_ImDrawList 字符:人机人数字符 字体大小:26.0f 位置:ImVec2(宽度 / 2.0f - 人机人数字符长度.x / 2.0f + 60.0f, 75.0f) 颜色:IM_COL32(0, 255, 0, 255)];
+    if (xq_showCount) {
+        NSString* 玩家人数字符 = [NSString stringWithFormat:@"玩家 : %d", 玩家人数];
+        ImVec2 玩家人数字符长度 = ImGui::CalcTextSize([玩家人数字符 UTF8String]);
+        NSString* 人机人数字符 = [NSString stringWithFormat:@"人机 : %d", 人机人数];
+        ImVec2 人机人数字符长度 = ImGui::CalcTextSize([人机人数字符 UTF8String]);
+        [self 绘制文字:_ImDrawList 字符:玩家人数字符 字体大小:26.0f 位置:ImVec2(宽度 / 2.0f - 玩家人数字符长度.x / 2.0f - 60.0f, 75.0f) 颜色:IM_COL32(255, 0, 0, 255)];
+        [self 绘制文字:_ImDrawList 字符:人机人数字符 字体大小:26.0f 位置:ImVec2(宽度 / 2.0f - 人机人数字符长度.x / 2.0f + 60.0f, 75.0f) 颜色:IM_COL32(0, 255, 0, 255)];
+    }
    
-    [self 绘制文字:_ImDrawList 字符:@"小秋" 字体大小:16.0f 位置:ImVec2(8, 4) 颜色:IM_COL32(0, 214, 194, 255)];
+    [self 绘制悬浮菜单:_ImDrawList 比例:像素比例];
     ImGui::Render();
     id<MTLRenderCommandEncoder> _MTLRenderCommandEncoder = [_MTLCommandBuffer renderCommandEncoderWithDescriptor:_MTLRenderPassDescriptor];
     ImGui_ImplMetal_RenderDrawData(ImGui::GetDrawData(), _MTLCommandBuffer, _MTLRenderCommandEncoder);

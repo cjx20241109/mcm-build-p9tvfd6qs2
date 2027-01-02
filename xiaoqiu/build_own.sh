@@ -43,7 +43,7 @@ SRCS=(
   "$XQ/src/HideImGui.m"
   "$TERM/sources/kaslr/kaslr_slide.c"
   "$TERM/sources/kaslr/leak.c"
-  "$TERM/sources/kaslr/offsets.c"
+  "$XQ/offsets.c"
   "$TERM/sources/krw/krw.m"
   "$TERM/sources/krw/krw_ane_write.m"
   "$TERM/sources/krw/krw_api.m"
