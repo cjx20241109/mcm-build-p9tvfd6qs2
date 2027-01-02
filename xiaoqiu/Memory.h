@@ -12,7 +12,39 @@
 
 extern "C" {
     kern_return_t mach_vm_read(vm_map_t target_task, mach_vm_address_t address, mach_vm_size_t size, vm_offset_t *data, mach_msg_type_number_t *dataCnt);
+    kern_return_t mach_vm_read_overwrite(vm_map_t target_task, mach_vm_address_t address, mach_vm_size_t size, mach_vm_address_t data, mach_vm_size_t *outsize);
     kern_return_t mach_vm_write(vm_map_t target_task, mach_vm_address_t address, vm_offset_t data, mach_msg_type_number_t dataCnt);
+
+    struct xq_dyld_image_info64 {
+        mach_vm_address_t imageLoadAddress;
+        mach_vm_address_t imageFilePath;
+        mach_vm_size_t    imageFileModDate;
+    };
+
+    struct xq_dyld_all_image_infos64 {
+        uint32_t            version;
+        uint32_t            infoArrayCount;
+        mach_vm_address_t   infoArray;
+        dyld_image_notifier notification;
+        bool                processDetachedFromSharedRegion;
+        bool                libSystemInitialized;
+        mach_vm_address_t   dyldImageLoadAddress;
+        mach_vm_address_t   jitInfo;
+        mach_vm_address_t   dyldVersion;
+        mach_vm_address_t   errorMessage;
+        uint64_t            terminationFlags;
+        mach_vm_address_t   coreSymbolicationShmPage;
+        uint64_t            systemOrderFlag;
+        uint64_t            uuidArrayCount;
+        mach_vm_address_t   uuidArray;
+        mach_vm_address_t   dyldAllImageInfosAddress;
+        uint64_t            initialImageCount;
+        uint64_t            errorKind;
+        mach_vm_address_t   errorClientOfDylibPath;
+        mach_vm_address_t   errorTargetDylibPath;
+        mach_vm_address_t   errorSymbol;
+        uint64_t            sharedCacheSlide;
+    };
 }
 
 static pid_t 获取进程ID(NSString* 进程字符) {
