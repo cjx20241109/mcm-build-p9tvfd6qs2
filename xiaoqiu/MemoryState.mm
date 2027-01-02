@@ -21,6 +21,8 @@ static NSDictionary* xq_lara = nil;
 static NSDictionary* xq_extra = nil;
 static dispatch_once_t xq_init_once;
 static uint64_t xq_granted_kobj = 0;
+static uint64_t xq_granted_slot = 0;
+static uint64_t xq_cached_task = 0;
 static mach_port_t xq_granted_port = MACH_PORT_NULL;
 
 extern "C" {
@@ -155,6 +157,8 @@ void 小秋重置内核初始化(void) {
     xq_init_once = 0;
     xq_kernel_ready = NO;
     xq_granted_kobj = 0;
+    xq_granted_slot = 0;
+    xq_cached_task = 0;
     xq_granted_port = MACH_PORT_NULL;
     任务端口 = MACH_PORT_NULL;
 }
@@ -214,7 +218,7 @@ static uint64_t xq_ipc_port_for_task(uint64_t task) {
     if (!table || !off_kobj) return 0;
     if (entry_size == 0) entry_size = 24;
 
-    for (uint32_t idx = 1; idx < 8192; idx++) {
+    for (uint32_t idx = 1; idx < 2048; idx++) {
         uint64_t entry = xq_kread64(table + (uint64_t)idx * entry_size + off_ie_obj);
         if (!entry) continue;
         uint64_t kobj = xq_kread64(entry + off_kobj);
@@ -237,16 +241,23 @@ static mach_port_t xq_grant_send_right(uint64_t ipc_port) {
     if (!selfTable || entry_size == 0) return MACH_PORT_NULL;
     if (off_ie_bits == 0) off_ie_bits = 8;
 
-    for (uint32_t idx = 16; idx < 8192; idx++) {
+    for (uint32_t idx = 16; idx < 4096; idx++) {
         uint64_t slot = selfTable + (uint64_t)idx * entry_size;
         uint64_t cur_obj  = xq_kread64(slot + off_ie_obj);
         uint64_t cur_bits = xq_kread64(slot + off_ie_bits);
         if (cur_obj != 0 || (cur_bits & 0xFFFF0000ULL) != 0) continue;
+        // 先清掉上一次授予的旧槽位，避免游戏重启后留下悬空 ipc_port 引用
+        if (xq_granted_slot) {
+            krw_kwrite64(xq_granted_slot + off_ie_bits, 0);
+            krw_kwrite64(xq_granted_slot + off_ie_obj, 0);
+            xq_granted_slot = 0;
+        }
         // MACH_PORT_TYPE_SEND (0x00010000) | urefs=1
         if (krw_kwrite64(slot + off_ie_obj, ipc_port) != KRWStatusOK) return MACH_PORT_NULL;
         if (krw_kwrite64(slot + off_ie_bits, 0x00010001ULL) != KRWStatusOK) return MACH_PORT_NULL;
         mach_port_t p = (mach_port_t)(idx << 8);
         xq_granted_kobj = ipc_port;
+        xq_granted_slot = slot;
         xq_granted_port = p;
         xq_append_log([NSString stringWithFormat:@"task port granted: 0x%x <- ipc_port=0x%llx",
                        (unsigned)p, (unsigned long long)ipc_port]);
@@ -259,9 +270,12 @@ static mach_port_t xq_task_port_for_proc(const char* procPrefix) {
     if (!xq_kernel_ready) return MACH_PORT_NULL;
     uint64_t task = xq_task_for_proc(procPrefix, 0);
     if (!task) return MACH_PORT_NULL;
+    if (xq_cached_task == task && xq_granted_port != MACH_PORT_NULL) return xq_granted_port;
     uint64_t ipc_port = xq_ipc_port_for_task(task);
     if (!ipc_port) return MACH_PORT_NULL;
-    return xq_grant_send_right(ipc_port);
+    mach_port_t p = xq_grant_send_right(ipc_port);
+    if (p != MACH_PORT_NULL) xq_cached_task = task;
+    return p;
 }
 
 void 小秋确保内核就绪(void) {
