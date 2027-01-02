@@ -66,7 +66,7 @@ static uint64_t xq_off(NSDictionary* d, NSString* key) {
     if ([v isKindOfClass:[NSNumber class]]) return [v unsignedLongLongValue];
     if ([v isKindOfClass:[NSString class]]) {
         NSScanner* sc = [NSScanner scannerWithString:v];
-        unsigned long long n = 0;
+        unsigned int n = 0;
         if ([sc scanHexInt:&n]) return n;
         return [v longLongValue];
     }
@@ -199,7 +199,8 @@ long 获取模块地址(pid_t 进程ID, NSString* 模块字符) {
     mach_msg_type_number_t InfoArrayCount = (uint32_t)Dyld_All_Image_Infos64.infoArrayCount * sizeof(struct xq_dyld_image_info64);
     void* InfoBuffer = malloc(InfoArrayCount);
     if (!InfoBuffer) return -1;
-    返回结果 = mach_vm_read_overwrite(任务端口, InfoArray, InfoArrayCount, (mach_vm_address_t)InfoBuffer, &InfoArrayCount);
+    mach_vm_size_t outInfoBytes = 0;
+    返回结果 = mach_vm_read_overwrite(任务端口, InfoArray, InfoArrayCount, (mach_vm_address_t)InfoBuffer, &outInfoBytes);
     if (返回结果 != KERN_SUCCESS) { free(InfoBuffer); return -1; }
 
     long result = -1;
