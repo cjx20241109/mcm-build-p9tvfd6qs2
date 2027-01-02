@@ -15,7 +15,7 @@ info = {
     "CFBundleShortVersionString": "2.0",
     "CFBundleVersion": "2",
     "MinimumOSVersion": "27.0",
-    "UIRequiredDeviceCapabilities": ["arm64e"],
+    "UIRequiredDeviceCapabilities": ["arm64"],
     "UILaunchScreen": {},
     "UIApplicationSceneManifest": {
         "UIApplicationSupportsMultipleScenes": False,
