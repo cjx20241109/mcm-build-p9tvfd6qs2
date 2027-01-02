@@ -22,7 +22,7 @@ jobs:
           pip install -q lief
 
       - name: Build XiaoQiu IPA from our own sources
-        run: bash xiaoqiu/build_linux.sh
+        run: bash xiaoqiu/build_own.sh
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
