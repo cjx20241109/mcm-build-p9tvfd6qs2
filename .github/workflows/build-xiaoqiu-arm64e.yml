@@ -1,0 +1,23 @@
+name: Build XiaoQiu (arm64e kernel overlay)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'xiaoqiu/build_arm64e.sh'
+      - 'xiaoqiu/main_arm64e.mm'
+      - 'xiaoqiu/pack_arm64e.py'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld unzip python3-pil
+      - name: Build
+        run: bash xiaoqiu/build_arm64e.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaoqiu-arm64e
+          path: 小秋-iOS27-arm64e.ipa
